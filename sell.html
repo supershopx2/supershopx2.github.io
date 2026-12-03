@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>بيع | SuperShop</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&family=Lalezar&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+<h1>بيع غرضك</h1><p class="sub">عندك شي جديد أو مستعمل ما تحتاجه؟ اعرضه، وإذا انقبل ينضاف سعره لرصيدك تلقائياً.</p>
+<div class="order">
+ <input id="n" maxlength="40" placeholder="شنو الغرض؟ (مثلاً: سيارة ريموت)">
+ <div style="display:flex;gap:8px;margin-bottom:10px"><button class="go" id="c-new">جديد</button><button id="c-used">مستعمل</button></div>
+ <input id="p" type="number" min="0.25" step="0.25" placeholder="بكم تبيعه؟ ($)">
+ <input id="d" maxlength="120" placeholder="وصف قصير (اختياري)">
+ <button class="pink" id="go">أرسل العرض</button>
+</div>
+<h2>عروضي</h2><section id="mine"></section>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="products.js"></script><script src="app.js"></script>
+<script>
+let cond = "new";
+const pick = c => { cond = c; ["new", "used"].forEach(k => document.getElementById("c-" + k).className = k == c ? "go" : ""); };
+document.getElementById("c-new").onclick = () => pick("new"); document.getElementById("c-used").onclick = () => pick("used");
+const ST = { pending: ["ينتظر", "s-new"], accepted: ["انقبل وانضاف رصيدك", "s-done"], rejected: ["انرفض", "s-del"] };
+async function mine() {
+  const box = document.getElementById("mine"); box.innerHTML = "";
+  const { data } = await sb.from("offers").select("*").eq("user_id", UID).order("created_at", { ascending: false });
+  if (!data || !data.length) box.innerHTML = "<p class='sub'>ما عرضت شي للحين.</p>";
+  (data || []).forEach(o => {
+    const [lb, cl] = ST[o.status], e = document.createElement("div"); e.className = "order";
+    e.innerHTML = `<div class="row"><b>${o.name} (${o.cond == "used" ? "مستعمل" : "جديد"})</b><span class="chip ${cl}">${lb}</span></div><div>${fmt(o.price * 100)}${o.buy != null ? " ← اشتراه بـ " + fmt(o.buy * 100) : ""}</div>`;
+    box.appendChild(e);
+  });
+}
+document.getElementById("go").onclick = async () => {
+  const name = n.value.trim(), price = parseFloat(p.value);
+  if (!name || !(price > 0)) return toast("اكتب اسم الغرض وسعره", 1);
+  if (!ME) return toast("انتظر ثواني وجرب", 1);
+  const r = await sb.from("offers").insert({ user_id: UID, owner_name: ME.name, name, cond, price, note: d.value.trim() });
+  if (r.error) return toast("ما انرسل، جرب مرة ثانية", 1);
+  n.value = p.value = d.value = ""; sfx.ok(); toast("انرسل عرضك! انتظر الرد"); mine();
+};
+topbar("sell").then(mine);
+</script></body></html>
