@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex"><title>الإدارة | DzShop</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px auto 18px}
+.st{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.st small{display:block;color:var(--mute)}.st b{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 auto 16px}.tabs button.on{background:var(--ink);color:#0b0b0e;border-color:transparent}
+.badge{background:var(--rose);color:#fff;border-radius:99px;font-size:.75rem;padding:0 7px}
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;margin:8px 0 14px;max-height:190px;overflow:auto}
+.picker button{padding:10px 0}.picker button.on{border-color:var(--accent);color:var(--accent);background:rgba(212,255,58,.1)}
+.box.wide{text-align:right;max-height:92vh;overflow:auto}
+.tile{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--accent);flex:none}
+.chart{display:flex;gap:8px;align-items:flex-end;height:90px;margin:12px 0}.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}.chart i{width:100%;background:var(--accent);border-radius:6px 6px 0 0;min-height:2px}.chart small{color:var(--mute)}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.codes span{cursor:pointer}
+</style>
+</head><body>
+<header id="top"><span class="brand" id="ob"></span><button id="out" hidden>خروج</button></header>
+
+<main id="login" class="box" style="margin:30px auto"><h2>دخول المالك</h2>
+ <input id="em" type="email" dir="ltr" placeholder="الإيميل"><input id="pw" type="password" dir="ltr" placeholder="الباسورد">
+ <button class="go" id="inb">دخول</button></main>
+
+<main id="app" hidden>
+ <div class="stats" id="stats"></div><div id="extra"></div>
+ <div class="tabs" id="tabs"></div>
+ <section id="s-or"><div class="tabs" id="ofil"></div><div id="olist"></div></section>
+ <section id="s-pr" hidden><button class="go" id="newp">+ منتج جديد</button><div style="height:12px"></div><div id="plist"></div></section>
+ <section id="s-of" hidden><div id="oflist"></div></section>
+ <section id="s-cu" hidden><div id="culist"></div></section>
+ <section id="s-cd" hidden><p class="sub">سوّي بطاقة بمبلغ وعطيها لأخوك، يدخل رمزها من محفظته. اضغط على الرمز لنسخه.</p>
+  <div class="quick" id="quick"></div>
+  <div style="display:flex;gap:8px"><input id="amt" type="number" min="0.25" step="0.25" value="5" style="margin:0"><button class="go" id="mk">سوّي بطاقة</button></div>
+  <div class="codes" id="codes"></div></section>
+ <section id="s-cp" hidden><p class="sub">كوبون خصم تعطيه لأخوك، يدخله وقت الطلب.</p>
+  <div style="display:flex;gap:8px"><input id="kc" dir="ltr" placeholder="الرمز مثل SUPER10" style="margin:0"><input id="kp" type="number" min="1" max="90" placeholder="%" style="margin:0;width:90px"><button class="go" id="kmk">أضف</button></div>
+  <div style="height:12px"></div><div id="kl"></div></section>
+ <section id="s-lg" hidden><div id="tot" class="order"></div><div id="llist"></div></section>
+</main>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="products.js"></script><script src="app.js"></script>
+<script>
+const $ = id => document.getElementById(id), T = n => sb.from(n), q = (e, s) => e.querySelector(s);
+const card = h => { const e = document.createElement("div"); e.className = "order"; e.innerHTML = h; return e; };
+const cnd = c => c == "used" ? "مستعمل" : "جديد", dt = s => new Date(s).toLocaleString("ar-IQ"), esc = s => String(s ?? "").replace(/"/g, "&quot;");
+const ST = { new: ["جديد", "s-new"], del: ["بالطريق", "s-del"], done: ["انوصّل", "s-done"] }, NEXT = { new: "del", del: "done" };
+const UI = ["shop", "laptop", "card", "wallet", "on", "off", "truck", "check", "bolt", "plus"];
+const TABS = [["or", "الطلبات"], ["pr", "المنتجات"], ["of", "عروض البيع"], ["cu", "الزبائن"], ["cd", "البطاقات"], ["cp", "الكوبونات"], ["lg", "السجل"]];
+let ORD = [], OFF = [], PRD = [], CUS = [], FIL = "all", TAB = "or";
+$("ob").innerHTML = ico("bolt", 24) + "الإدارة";
+
+function tabs() {
+  const nO = ORD.filter(o => o.status == "new").length, nF = OFF.filter(o => o.status == "pending").length;
+  $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${TAB == k ? "on" : ""}">${l}${k == "or" && nO ? ` <span class="badge">${nO}</span>` : ""}${k == "of" && nF ? ` <span class="badge">${nF}</span>` : ""}</button>`).join("");
+  $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { TAB = b.dataset.t; TABS.forEach(([k]) => $("s-" + k).hidden = k != TAB); tabs(); });
+}
+function stats() {
+  const today = new Date().toDateString(), sv = ORD.reduce((s, o) => s + o.total, 0);
+  const bv = OFF.filter(o => o.status == "accepted").reduce((s, o) => s + o.buy, 0);
+  const td = ORD.filter(o => new Date(o.created_at).toDateString() == today).reduce((s, o) => s + o.total, 0);
+  const S = [["مبيعات اليوم", fmt(td * 100)], ["طلبات جديدة", ORD.filter(o => o.status == "new").length], ["عروض ينتظرون", OFF.filter(o => o.status == "pending").length],
+    ["الزبائن", CUS.length], ["الربح الكلي", fmt((sv - bv) * 100)]];
+  $("stats").innerHTML = S.map(([l, v]) => `<div class="st"><small>${l}</small><b>${v}</b></div>`).join(""); tabs(); extra();
+}
+
+/* الطلبات */
+function rO() {
+  $("ofil").innerHTML = [["all", "الكل"], ["new", "جديد"], ["del", "بالطريق"], ["done", "انوصّل"]].map(([k, l]) => `<button class="${FIL == k ? "on" : ""}" data-f="${k}">${l}</button>`).join("");
+  $("ofil").querySelectorAll("button").forEach(b => b.onclick = () => { FIL = b.dataset.f; rO(); });
+  const l = ORD.filter(o => FIL == "all" || o.status == FIL); $("olist").innerHTML = l.length ? "" : "<p class='sub'>ما في طلبات.</p>";
+  l.forEach(o => {
+    const [lb, cl] = ST[o.status], n = NEXT[o.status];
+    const e = card(`<div class="row"><h2>${o.name}</h2><span class="chip ${cl}">${lb}</span></div><div class="date">${dt(o.created_at)}</div>${o.note ? `<div>${o.note}</div>` : ""}${o.coupon ? `<div class="date">كوبون ${o.coupon}</div>` : ""}${o.rating ? `<div style="color:var(--amber)">${"★".repeat(o.rating)}</div>` : ""}
+     <ul>${o.items.map(i => `<li>${i.n} × ${i.q}</li>`).join("")}</ul>
+     <div class="row"><b>${fmt(o.total * 100)}</b>${n ? `<button class="go">${ico("truck", 20)}${n == "del" ? "طلعت للتوصيل" : "تم التوصيل"}</button>` : ico("check", 24)}</div>`);
+    if (n) q(e, "button").onclick = async () => { await T("orders").update({ status: n }).eq("id", o.id); lO(); };
+    $("olist").appendChild(e);
+  });
+}
+async function lO() { ORD = (await T("orders").select("*").order("created_at", { ascending: false })).data || []; rO(); stats(); log(); }
+
+/* المنتجات */
+function rP() {
+  $("plist").innerHTML = PRD.length ? "" : "<p class='sub'>ما في منتجات.</p>";
+  PRD.forEach(o => {
+    const e = card(`<div class="row"><div class="row" style="justify-content:flex-start"><span class="tile">${ico(o.icon || "tag", 24)}</span>
+     <div><b>${o.name}</b> ${o.cond ? `<span class="chip s-new">${cnd(o.cond)}</span>` : ""}<div class="date">${o.stock != null ? "باقي " + o.stock : "بلا حد"}</div></div></div>
+     <b>${fmt(o.price * 100)}</b><span><button data-e>تعديل</button> <button data-d>حذف</button></span></div>`);
+    q(e, "[data-e]").onclick = () => editP(o);
+    q(e, "[data-d]").onclick = async () => { if (confirm("حذف " + o.name + "؟")) { await T("products").delete().eq("id", o.id); lP(); } };
+    $("plist").appendChild(e);
+  });
+}
+async function lP() { PRD = (await T("products").select("*").order("id")).data || []; rP(); stats(); }
+function editP(o) {
+  o = o || {}; let icon = o.icon || "tag";
+  const m = modal(`<h2>${o.id ? "تعديل منتج" : "منتج جديد"}</h2>
+   <input id="e-n" placeholder="الاسم" value="${esc(o.name)}"><input id="e-p" type="number" min="0" step="0.25" placeholder="السعر ($)" value="${o.price ?? ""}">
+   <input id="e-s" type="number" min="0" placeholder="الكمية (فاضي = بلا حد)" value="${o.stock ?? ""}">
+   <select id="e-c" style="width:100%"><option value="">بدون حالة</option><option value="new">جديد</option><option value="used">مستعمل</option></select>
+   <select id="e-g" style="width:100%"><option value="">بدون قسم</option>${CONFIG.cats.map(c => `<option>${c}</option>`).join("")}</select>
+   <input id="e-d" placeholder="وصف قصير (اختياري)" value="${esc(o.description)}"><input id="e-f" type="file" accept="image/*">
+   <div class="picker">${Object.keys(P).filter(k => !UI.includes(k)).map(k => `<button data-k="${k}" class="${k == icon ? "on" : ""}" aria-label="${k}">${ico(k, 22)}</button>`).join("")}</div>
+   <button class="go" id="e-ok">حفظ</button><button id="e-x">إلغاء</button>`);
+  m.firstChild.classList.add("wide"); q(m, "#e-c").value = o.cond || ""; q(m, "#e-g").value = o.category || "";
+  m.querySelectorAll(".picker button").forEach(b => b.onclick = () => { icon = b.dataset.k; m.querySelectorAll(".picker button").forEach(x => x.classList.toggle("on", x == b)); });
+  q(m, "#e-x").onclick = () => m.remove();
+  q(m, "#e-ok").onclick = async () => {
+    const name = q(m, "#e-n").value.trim(), price = parseFloat(q(m, "#e-p").value), s = q(m, "#e-s").value;
+    if (!name || !(price >= 0)) return toast("اكتب الاسم والسعر", 1);
+    const d = { name, price, icon, cond: q(m, "#e-c").value || null, stock: s === "" ? null : parseInt(s), category: q(m, "#e-g").value || null, description: q(m, "#e-d").value.trim() || null };
+    const f = q(m, "#e-f").files[0];
+    if (f) { const path = Date.now() + "-" + f.name.replace(/[^\w.]/g, "_"), up = await sb.storage.from("products").upload(path, f);
+      if (up.error) return toast(up.error.message, 1); d.img = sb.storage.from("products").getPublicUrl(path).data.publicUrl; }
+    const r = o.id ? await T("products").update(d).eq("id", o.id) : await T("products").insert(d);
+    if (r.error) return toast(r.error.message, 1); m.remove(); sfx.ok(); lP();
+  };
+}
+$("newp").onclick = () => editP();
+
+/* عروض البيع */
+function rF() {
+  $("oflist").innerHTML = OFF.length ? "" : "<p class='sub'>ما في عروض.</p>";
+  OFF.forEach(o => {
+    const pend = o.status == "pending", cl = pend ? "s-new" : o.status == "accepted" ? "s-done" : "s-del";
+    const e = card(`<div class="row"><b>${o.name} (${cnd(o.cond)})</b><span class="chip ${cl}">${pend ? "جديد" : o.status == "accepted" ? "مشتري" : "مرفوض"}</span></div>
+     <div>من ${o.owner_name} بسعر ${fmt(o.price * 100)} ${o.note ? "— " + o.note : ""}</div><div class="date">${dt(o.created_at)}</div>
+     ${pend ? `<div class="row" style="margin-top:10px"><button class="go" data-y>اشتريه</button><button data-n>ارفض</button></div>` : ""}`);
+    if (pend) {
+      q(e, "[data-n]").onclick = async () => { await T("offers").update({ status: "rejected", decided_at: new Date().toISOString() }).eq("id", o.id); lF(); };
+      q(e, "[data-y]").onclick = async () => {
+        const buy = parseFloat(prompt("بكم تشتريه منه؟ ($)", o.price)); if (!(buy >= 0)) return;
+        const sell = parseFloat(prompt("وبكم تعرضه بالمحل؟ ($)", Math.ceil(buy * 1.3 * 4) / 4)); if (!(sell > 0)) return;
+        if (await rpc("admin_accept_offer", { p_id: o.id, p_buy: buy, p_sell: sell }) !== null) { sfx.ok(); toast("انشترى وانضاف رصيده"); lF(); lP(); lU(); }
+      };
+    }
+    $("oflist").appendChild(e);
+  });
+}
+async function lF() { OFF = (await T("offers").select("*").order("created_at", { ascending: false })).data || []; rF(); stats(); log(); }
+
+/* الزبائن */
+function rU() {
+  $("culist").innerHTML = CUS.length ? "" : "<p class='sub'>ما في زبائن للحين.</p>";
+  CUS.forEach(u => {
+    const e = card(`<div class="row"><div><b>${u.name}</b><div class="date">انضم ${dt(u.created_at)} · كيبورد ${u.kb} · بوت ${u.bot}</div>${WL[u.id] ? `<div>أمنياته: ${WL[u.id].join("، ")}</div>` : ""}</div>
+     <b>${fmt(u.balance_cents)}</b><button>تعديل الرصيد</button></div>`);
+    q(e, "button").onclick = async () => {
+      const v = parseFloat(prompt(`أضف أو اطرح من رصيد ${u.name} ($). مثال: 5 أو -2`, "5")); if (!v) return;
+      if (await rpc("admin_adjust_balance", { p_user: u.id, p_cents: Math.round(v * 100) }) !== null) { sfx.coin(); toast("انعدّل الرصيد"); lU(); }
+    };
+    $("culist").appendChild(e);
+  });
+}
+let WL = {};
+async function lU() {
+  CUS = (await T("profiles").select("*").order("created_at", { ascending: false })).data || [];
+  WL = {}; ((await T("wishlist").select("user_id,products(name)")).data || []).forEach(w => w.products && (WL[w.user_id] = WL[w.user_id] || []).push(w.products.name));
+  rU(); stats();
+}
+
+/* البطاقات */
+async function mkCard(a) {
+  if (!(a > 0)) return toast("اكتب مبلغ صحيح", 1);
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < 8; i++) c += A[Math.random() * A.length | 0];
+  const r = await T("cards").insert({ code: c, amount: a }); if (r.error) return toast(r.error.message, 1);
+  sfx.ok(); try { await navigator.clipboard.writeText(c); } catch (e) {} toast("البطاقة: " + c); lC();
+}
+async function lC() {
+  const d = (await T("cards").select("*").eq("used", false).order("created_at", { ascending: false })).data || [];
+  $("codes").innerHTML = d.length ? "" : "<p class='sub'>ما في بطاقات غير مستخدمة.</p>";
+  d.forEach(c => { const e = document.createElement("span"); e.textContent = `${c.code} = ${fmt(c.amount * 100)}`;
+    e.onclick = async () => { try { await navigator.clipboard.writeText(c.code); toast("اننسخ الرمز"); } catch (x) {} }; $("codes").appendChild(e); });
+}
+$("quick").innerHTML = [1, 2, 5, 10, 20].map(v => `<button data-v="${v}">$${v}</button>`).join("");
+$("quick").querySelectorAll("button").forEach(b => b.onclick = () => mkCard(+b.dataset.v));
+$("mk").onclick = () => mkCard(parseFloat($("amt").value));
+
+/* السجل */
+function log() {
+  const rows = [...ORD.map(o => ({ ts: o.created_at, sale: 1, who: o.name, txt: o.items.map(i => i.n + " ×" + i.q).join("، "), amt: o.total })),
+    ...OFF.filter(o => o.status == "accepted").map(o => ({ ts: o.decided_at || o.created_at, sale: 0, who: o.owner_name, txt: o.name, amt: o.buy }))].sort((a, b) => new Date(b.ts) - new Date(a.ts));
+  const sv = rows.filter(r => r.sale).reduce((s, r) => s + r.amt, 0), bv = rows.filter(r => !r.sale).reduce((s, r) => s + r.amt, 0);
+  $("tot").innerHTML = `<div class="row"><span>مبيعات: <b>${fmt(sv * 100)}</b></span><span>مشتريات: <b>${fmt(bv * 100)}</b></span><span>الفرق: <b>${fmt((sv - bv) * 100)}</b></span></div>`;
+  $("llist").innerHTML = ""; rows.forEach(r => $("llist").appendChild(card(`<div class="row"><b>${r.sale ? "بعت لـ" : "اشتريت من"} ${r.who}</b><span class="chip ${r.sale ? "s-done" : "s-new"}">${r.sale ? "بيع" : "شراء"}</span></div>
+   <div>${r.txt}</div><div class="row"><span class="date">${dt(r.ts)}</span><b>${fmt(r.amt * 100)}</b></div>`)));
+}
+
+/* الإحصائيات والمحل والكوبونات */
+let OPENS = true;
+async function lS() { OPENS = ((await T("settings").select("open").eq("id", 1).maybeSingle()).data || { open: true }).open; extra(); }
+function extra() {
+  const days = [...Array(7)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - 6 + i); return x; });
+  const tot = days.map(x => ORD.filter(o => new Date(o.created_at).toDateString() == x.toDateString()).reduce((s, o) => s + o.total, 0)), mx = Math.max(...tot, 1);
+  const top = [...PRD].filter(p => p.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 3), low = PRD.filter(p => p.stock != null && p.stock <= 2);
+  $("extra").innerHTML = `<div class="order"><div class="row"><b>آخر 7 أيام</b><button id="shop-t" class="${OPENS ? "" : "go"}">${OPENS ? "قفل المحل" : "افتح المحل"}</button></div>
+   <div class="chart">${tot.map((v, i) => `<div title="${fmt(v * 100)}"><i style="height:${Math.round(v / mx * 100)}%"></i><small>${days[i].getDate()}</small></div>`).join("")}</div>
+   ${top.length ? `<div class="date">الأكثر مبيعاً: ${top.map(p => `${p.name} (${p.sold})`).join("، ")}</div>` : ""}
+   ${low.length ? `<div class="warn">مخزون قليل: ${low.map(p => `${p.name} (${p.stock})`).join("، ")}</div>` : ""}</div>`;
+  $("shop-t").onclick = async () => { await T("settings").update({ open: !OPENS }).eq("id", 1); lS(); };
+}
+async function lK() {
+  const k = (await T("coupons").select("*").order("code")).data || []; $("kl").innerHTML = k.length ? "" : "<p class='sub'>ما في كوبونات.</p>";
+  k.forEach(c => {
+    const e = card(`<div class="row"><b dir="ltr">${c.code}</b><span>خصم ${c.percent}% · استُخدم ${c.uses}</span><span><button data-a>${c.active ? "إيقاف" : "تفعيل"}</button> <button data-d>حذف</button></span></div>`);
+    q(e, "[data-a]").onclick = async () => { await T("coupons").update({ active: !c.active }).eq("code", c.code); lK(); };
+    q(e, "[data-d]").onclick = async () => { await T("coupons").delete().eq("code", c.code); lK(); };
+    $("kl").appendChild(e);
+  });
+}
+$("kmk").onclick = async () => {
+  const code = $("kc").value.trim().toUpperCase(), pc = parseInt($("kp").value);
+  if (!code || !(pc > 0 && pc <= 90)) return toast("اكتب رمز ونسبة من 1 إلى 90", 1);
+  const r = await T("coupons").insert({ code, percent: pc }); if (r.error) return toast(r.error.message, 1); $("kc").value = ""; sfx.ok(); lK();
+};
+
+/* الدخول */
+$("inb").onclick = async () => { const r = await sb.auth.signInWithPassword({ email: $("em").value, password: $("pw").value }); if (r.error) return toast("بيانات الدخول غلط", 1); start(); };
+$("out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+async function start() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session || session.user.is_anonymous) return;
+  if (!(await sb.rpc("is_owner")).data) return toast("هذا الحساب مو المالك. تأكد من الإيميل بملف SQL", 1);
+  $("login").hidden = true; $("app").hidden = false; $("out").hidden = false; tabs();
+  await Promise.all([lO(), lP(), lF(), lU(), lC(), lS(), lK()]);
+  sb.channel("adm").on("postgres_changes", { event: "*", schema: "public", table: "orders" }, p => {
+    if (p.eventType == "INSERT") { sfx.ok(); toast("طلب جديد من " + p.new.name); } lO();
+  }).on("postgres_changes", { event: "*", schema: "public", table: "offers" }, () => { sfx.coin(); lF(); }).subscribe();
+}
+start();
+</script></body></html>

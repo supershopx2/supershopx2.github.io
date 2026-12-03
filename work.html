@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#09090b"><link rel="apple-touch-icon" href="icon-192.png">
+<title>اشتغل | DzShop</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;700;800&family=Readex+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+<div class="pc">
+ <h1>ورشة الربح ⚡</h1><p class="sub">خدم، جمع الكوينز، طوّر العتاد تاعك، وحاول تحطم الرقم القياسي تاعك!</p>
+ <div class="screen" id="scr"></div><div class="base"></div>
+ <div class="bar"><i id="fill"></i></div><small id="capt"></small>
+ <button class="go" id="tap">🚀 ابدا الخدمة — اضغط بسرعة!</button>
+ <div class="ups"><button id="u1" class="pink"></button><button id="u2" class="pink"></button></div>
+</div>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="products.js"></script><script src="app.js"></script>
+<script>
+let pend = { t: 0, s: 0 }, busy = Promise.resolve();
+const cap = () => (ME && ME.cap) || 200;
+const code = ["const x = build();", "if (ok) { run(); }", "for (i=0;i<9;i++) go(i);", "fetch('/api/win');", "let coins = score * 2;", "function jump(){ fly(); }", "game.level++;", "render(<Robot/>);"];
+function line() { const e = document.createElement("div"); e.textContent = "> " + code[Math.random() * code.length | 0];
+  scr.appendChild(e); while (scr.children.length > 8) scr.firstChild.remove(); }
+function flush() {
+  if (!pend.t && !pend.s) return busy;
+  const a = { p_taps: pend.t, p_secs: pend.s }; pend = { t: 0, s: 0 };
+  return busy = busy.then(async () => { const r = await rpc("work_earn", a); if (r) { setMe(r); view(); } });
+}
+function view() {
+  const c = cap(), d = ME.day_cents;
+  fill.style.width = Math.min(100, d / c * 100) + "%";
+  capt.textContent = d >= c ? "كملت quota تاع اليوم! ارجع غدوة." : `كسبت اليوم ${fmt(d)} من ${fmt(c)}`;
+  const c1 = 25 * (ME.kb + 1), c2 = 50 * (ME.bot + 1);
+  u1.innerHTML = `${ico("bolt", 20)} كيبورد أسرع (مستوى ${ME.kb}) <b>${fmt(c1)}</b>`; u1.disabled = getBal() < c1;
+  u2.innerHTML = `${ico("laptop", 20)} برنامج يشتغل لحاله (مستوى ${ME.bot}) <b>${fmt(c2)}</b>`; u2.disabled = getBal() < c2;
+}
+async function up(k) { await flush(); const r = await rpc("buy_upgrade", { p_kind: k }); if (r) { setMe(r); sfx.ok(); view(); } }
+function gain(g) { g = Math.min(g, cap() - ME.day_cents); if (g <= 0) return 0; ME.day_cents += g; ME.balance_cents += g; renderBal(); view(); return g; }
+function work(x, y) {
+  if (!ME) return;
+  const g = gain(1 + ME.kb); if (!g) return toast("خلصت شغل اليوم!", 1);
+  pend.t++; line(); tone(700 + Math.random() * 300, .05, "square", .03);
+  const p = document.createElement("span"); p.className = "pop"; p.textContent = "+" + fmt(g);
+  p.style.left = x + "px"; p.style.top = y + "px"; document.body.appendChild(p); setTimeout(() => p.remove(), 800);
+}
+tap.onclick = e => work(e.clientX || innerWidth / 2, e.clientY || innerHeight / 2);
+u1.onclick = () => up("kb"); u2.onclick = () => up("bot");
+addEventListener("keydown", e => { if (!e.repeat && !/BUTTON|INPUT/.test(e.target.tagName)) work(innerWidth / 2, innerHeight / 2); });
+setInterval(() => { if (ME && ME.bot && gain(ME.bot)) { pend.s++; line(); sfx.coin(); } }, 1000);
+setInterval(flush, 2000); addEventListener("pagehide", flush);
+topbar("work").then(async () => { if (!ME) return; const r = await rpc("work_earn", { p_taps: 0, p_secs: 0 }); setMe(r); view(); line(); });
+</script></body></html>

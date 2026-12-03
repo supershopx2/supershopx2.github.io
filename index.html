@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#071b14"><link rel="apple-touch-icon" href="icon-192.png">
+<title>DzShop | سوقك ولعبتك</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+<section class="hero shop-hero">
+  <div class="hero-copy">
+    <span class="eyebrow"><i></i> سوق جزائري بروح جديدة</span>
+    <h1>كل واش تحب، <em>في بلاصة وحدة.</em></h1>
+    <p>تسوّق، اكتشف الجديد، وزيد رصيدك كي تلعب وتخدم. مرحبا بيك في سوق DzShop.</p>
+    <div class="hero-actions"><a href="#products" class="hero-cta">اكتشف المنتجات <span>←</span></a><span class="hero-note">بيع وشراء بسهولة 🇩🇿</span></div>
+  </div>
+  <div class="hero-visual" aria-hidden="true"><div class="hero-orbit orbit-a"></div><div class="hero-orbit orbit-b"></div><div class="hero-bag">DZ<span>✦</span></div><div class="float-tag tag-one">تسوّق بذكاء</div><div class="float-tag tag-two">عروض جديدة</div></div>
+</section>
+<section class="shop-benefits" aria-label="مميزات المتجر">
+  <div><span class="benefit-icon">✦</span><span><b>اختيارات متنوعة</b><small>منتجات لكل الأذواق</small></span></div>
+  <div><span class="benefit-icon">◈</span><span><b>رصيدك معاك</b><small>اشري بالرصيد تاعك</small></span></div>
+  <div><span class="benefit-icon">↗</span><span><b>بيع أغراضك</b><small>حوّل أغراضك لرصيد</small></span></div>
+</section>
+<div class="section-head" id="products"><div><span class="section-kicker">اكتشف مجموعتنا</span><h2>واش راك تقلب عليه؟</h2><p class="sub">اختار منتجك المفضل وزيدو للسلة.</p></div><span class="product-count" id="productCount">0 منتج</span></div>
+<div id="closed"></div>
+<div class="shop-tools">
+  <label class="search-wrap"><span>⌕</span><input id="qs" type="search" placeholder="قلب على منتج بالاسم..."></label>
+  <label class="sort-wrap"><span>ترتيب:</span><select id="sort"><option value="featured">المقترحة</option><option value="low">السعر: الأرخص</option><option value="high">السعر: الأغلى</option><option value="name">الاسم</option></select></label>
+</div>
+<div class="tabs" id="cats"></div>
+<section class="grid" id="grid"></section>
+<div class="cart"><div><b id="count">0</b> أغراض<small>المجموع: <span id="total">$0.00</span></small></div>
+ <div><button id="clear">فرّغ</button> <button class="go" id="buy">أكد الطلب</button></div></div>
+<footer class="shop-footer"><span class="footer-mark">DZ<span>✦</span></span><div><b>DzShop</b><small>سوقك الرقمي، بطريقتك.</small></div><span class="footer-country">صنع بروح جزائرية 🇩🇿</span></footer>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="products.js"></script><script src="app.js"></script>
+<script>
+const $ = id => document.getElementById(id), cart = {};
+let LIST = [], WISH = new Set(), CAT = "all", QS = "", SORT = "featured", OPEN = true;
+const pic = (p, s) => p.img ? `<img src="${p.img}" alt="${p.name}">` : ico(p.icon || "tag", s);
+function tags(p, top) {
+  const t = []; if (Date.now() - new Date(p.created_at) < 7 * 864e5) t.push(["وصل حديثاً", ""]);
+  if (top.includes(p.id)) t.push(["الأكثر مبيعاً", "hot"]); if (p.stock != null && p.stock <= 3) t.push(["كمية محدودة", "low"]);
+  return t.map(([l, c]) => `<span class="tag ${c}">${l}</span>`).join("");
+}
+function render() {
+  const cats = ["all", ...CONFIG.cats.filter(c => LIST.some(p => p.category == c))];
+  $("cats").innerHTML = cats.map(c => `<button data-c="${c}" class="${CAT == c ? "on" : ""}">${c == "all" ? "الكل" : c}</button>`).join("") +
+    (WISH.size ? `<button data-c="fav" class="${CAT == "fav" ? "on" : ""}">${ico("heart", 16)} المفضلة</button>` : "");
+  $("cats").querySelectorAll("button").forEach(b => b.onclick = () => { CAT = b.dataset.c; render(); });
+  $("closed").innerHTML = OPEN ? "" : '<div class="warn">المحل مسكّر حالياً، ارجع بعدين.</div>';
+  const top = [...LIST].filter(p => p.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 3).map(p => p.id);
+  let l = LIST.filter(p => (CAT == "all" || (CAT == "fav" ? WISH.has(p.id) : p.category == CAT)) && (p.name || "").toLocaleLowerCase().includes(QS.toLocaleLowerCase()));
+  if (SORT === "low") l.sort((a,b) => Number(a.price)-Number(b.price));
+  if (SORT === "high") l.sort((a,b) => Number(b.price)-Number(a.price));
+  if (SORT === "name") l.sort((a,b) => (a.name || "").localeCompare(b.name || "", "ar"));
+  $("productCount").textContent = `${l.length} ${l.length === 1 ? "منتج" : "منتجات"}`;
+  $("grid").innerHTML = l.length ? "" : "<p class='sub'>ما لقيت شي.</p>";
+  l.forEach(p => {
+    const d = document.createElement("div"); d.className = "item";
+    d.innerHTML = `<button class="fav ${WISH.has(p.id) ? "on" : ""}" aria-label="زيد للمفضلة">${ico("heart", 18)}</button><div class="pic">${pic(p, 42)}<span class="pic-glow"></span></div><h3>${p.name}</h3>
+     <div class="tags">${p.cond ? `<span class="chip ${p.cond == "used" ? "s-new" : "s-done"}">${p.cond == "used" ? "مستعمل" : "جديد"}</span>` : ""}${tags(p, top)}</div>
+     <div class="product-bottom"><div class="price">${fmt(p.price * 100)}</div><button class="add">زيد للسلة <span>＋</span></button></div>`;
+    d.querySelector(".add").onclick = () => add(p);
+    d.querySelector(".pic").onclick = d.querySelector("h3").onclick = () => detail(p);
+    d.querySelector(".fav").onclick = () => wish(p);
+    $("grid").appendChild(d);
+  });
+  draw();
+}
+function add(p) { if (p.stock != null && (cart[p.id] || 0) >= p.stock) return toast("ما باقي أكثر", 1); cart[p.id] = (cart[p.id] || 0) + 1; sfx.add(); draw(); }
+async function wish(p) {
+  if (WISH.has(p.id)) { await sb.from("wishlist").delete().eq("product_id", p.id).eq("user_id", UID); WISH.delete(p.id); }
+  else { const r = await sb.from("wishlist").insert({ user_id: UID, product_id: p.id }); if (r.error) return toast("ما انحفظت", 1); WISH.add(p.id); sfx.coin(); }
+  render();
+}
+function detail(p) {
+  const m = modal(`<div class="big">${pic(p, 64)}</div><h2>${p.name}</h2><p>${p.description || ""}</p><p>${p.category || ""} ${p.stock != null ? "· باقي " + p.stock : ""}</p>
+   <div class="price">${fmt(p.price * 100)}</div><button class="go" id="d-a">زيد للسلة</button><button id="d-x">إغلاق</button>`);
+  m.querySelector("#d-a").onclick = () => { add(p); m.remove(); }; m.querySelector("#d-x").onclick = () => m.remove();
+}
+const lines = () => LIST.filter(p => cart[p.id]).map(p => ({ id: p.id, n: p.name, q: cart[p.id], p: p.price }));
+const sum = () => lines().reduce((s, x) => s + Math.round(x.p * 100) * x.q, 0);
+function draw() { $("count").textContent = lines().reduce((s, x) => s + x.q, 0); $("total").textContent = fmt(sum()); }
+async function load() {
+  const [p, w, s] = await Promise.all([sb.from("products").select("*").order("id"), sb.from("wishlist").select("product_id"), sb.from("settings").select("open").eq("id", 1).maybeSingle()]);
+  LIST = p.data || []; WISH = new Set((w.data || []).map(x => x.product_id)); OPEN = !s.data || s.data.open; render();
+}
+$("qs").oninput = e => { QS = e.target.value.trim(); render(); };
+if ($("sort")) $("sort").onchange = e => { SORT = e.target.value; render(); };
+$("clear").onclick = () => { for (const k in cart) delete cart[k]; draw(); };
+$("buy").onclick = () => {
+  const l = lines(); if (!l.length) return toast("السلة فاضية", 1); if (!OPEN) return toast("المحل مسكّر حالياً", 1);
+  let pct = 0; const tot = () => Math.round(sum() * (100 - pct) / 100);
+  const m = modal(`<h2>تأكيد الطلب</h2><div style="text-align:right">${l.map(x => `<div class="row"><span>${x.n} × ${x.q}</span><b>${fmt(x.p * 100 * x.q)}</b></div>`).join("")}</div>
+   <input id="cp" dir="ltr" placeholder="كوبون خصم (اختياري)"><button id="ck">تحقق</button>
+   <select id="nt" style="width:100%"><option>التوصيل: الحين</option><option>التوصيل: بعد المغرب</option><option>التوصيل: باجر</option></select>
+   <p>المجموع: <b id="tt">${fmt(sum())}</b></p><button class="go" id="ok">أكّد الطلب</button><button id="no">رجوع</button>`);
+  const g = s => m.querySelector(s); g("#no").onclick = () => m.remove();
+  g("#ck").onclick = async () => { const r = await rpc("check_coupon", { p_code: g("#cp").value }); pct = r || 0; g("#tt").textContent = fmt(tot()); r ? (sfx.coin(), toast("خصم " + r + "%")) : toast("الكوبون غلط", 1); };
+  g("#ok").onclick = async () => {
+    if (tot() > getBal()) return toast(`ناقصك ${fmt(tot() - getBal())}. اشتغل أو اشحن بطاقة`, 1);
+    const r = await rpc("place_order", { p_items: l.map(x => ({ id: x.id, q: x.q })), p_coupon: pct ? g("#cp").value : null, p_note: g("#nt").value });
+    if (r) { setMe(r); m.remove(); for (const k in cart) delete cart[k]; sfx.ok(); toast("وصل طلبك! تابعه من صفحة طلباتي"); load(); }
+  };
+};
+topbar("shop").then(load);
+</script></body></html>
